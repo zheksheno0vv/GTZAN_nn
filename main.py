@@ -72,40 +72,30 @@ def change_audio(waveform,sr):
 
     return spec
 
-st.title('Gtzan')
-st.write('Загрузити аудио  модел  пабробует ее распознать')
+@audio_App.post('/predict')
+async def predict_audio(file:UploadFile = File(...)):
+    try:
+        data = await file.read()
+        if not  data:
+            raise  HTTPException(status_code=400,detail='Пустой файл')
 
-file = st.file_uploader('Выберити изброжение', type=['wav'])
-
-if not file:
-    st.info('Загружити аудио')
-else:
-    st.audio(file)
-
-    if st.button('Опредилит аудио'):
-
-      try:
-          data = file.read()
-          if not  data:
-              raise  HTTPException(status_code=400,detail='Пустой файл')
-
-          wf, sr = sf.read(io.BytesIO(data),dtype='float32')
+        wf, sr = sf.read(io.BytesIO(data),dtype='float32')
 
 
-          wf = torch.tensor(wf).T
+        wf = torch.tensor(wf).T
 
-          spec = change_audio(wf,sr).unsqueeze(0).to(type_device)
+        spec = change_audio(wf,sr).unsqueeze(0).to(type_device)
 
-          with torch.no_grad():
-              y_pred = model(spec)
-              pred_ind = torch.argmax(y_pred,dim=1).item()
-              pred_class = index_to_label[pred_ind]
+        with torch.no_grad():
+            y_pred = model(spec)
+            pred_ind = torch.argmax(y_pred,dim=1).item()
+            pred_class = index_to_label[pred_ind]
 
-          st.success(f'индекс: {pred_ind}, класс: {pred_class}')
+        return {f'Индекс: {pred_ind},Жанр: {pred_class}' }
 
 
-      except Exception as  e:
-          raise   HTTPException(status_code=500,detail=str(e))
+    except Exception as  e:
+        return   HTTPException(status_code=500,detail=str(e))
 
 
 if __name__ == '__main__':
