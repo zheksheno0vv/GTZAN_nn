@@ -9,7 +9,7 @@ import io
 import uvicorn
 import soundfile as sf
 import torchaudio.transforms as transforms
-
+import streamlit as st
 
 
 
@@ -46,7 +46,7 @@ transform = transforms.MelSpectrogram(
   )
 max_len = 500
 
-genres = torch.load('labels.pth')
+genres = torch.load('label_gtzan.pth')
 index_to_label =  {ind:lab for ind,lab in enumerate(genres)}
 model = CheckAudio()
 model.load_state_dict(torch.load('audio_gtzan.pth',map_location=type_device))
@@ -72,32 +72,40 @@ def change_audio(waveform,sr):
 
     return spec
 
+st.title('Gtzan')
+st.write('Загрузити аудио  модел  пабробует ее распознать')
+
+file = st.file_uploader('Выберити изброжение', type=['wav'])
+
+if not file:
+    st.info('Загружити аудио')
+else:
+    st.audio(file)
+
+    if st.button('Опредилит аудио'):
+
+      try:
+          data = file.read()
+          if not  data:
+              raise  HTTPException(status_code=400,detail='Пустой файл')
+
+          wf, sr = sf.read(io.BytesIO(data),dtype='float32')
 
 
-@audio_App.post('/predict')
-async def predict_audio(file:UploadFile = File(...)):
-    try:
-        data = await file.read()
-        if not  data:
-            raise  HTTPException(status_code=400,detail='Пустой файл')
+          wf = torch.tensor(wf).T
 
-        wf, sr = sf.read(io.BytesIO(data),dtype='float32')
+          spec = change_audio(wf,sr).unsqueeze(0).to(type_device)
 
+          with torch.no_grad():
+              y_pred = model(spec)
+              pred_ind = torch.argmax(y_pred,dim=1).item()
+              pred_class = index_to_label[pred_ind]
 
-        wf = torch.tensor(wf).T
-
-        spec = change_audio(wf,sr).unsqueeze(0).to(type_device)
-
-        with torch.no_grad():
-            y_pred = model(spec)
-            pred_ind = torch.argmax(y_pred,dim=1).item()
-            pred_class = index_to_label[pred_ind]
-
-        return {f'Индекс: {pred_ind},Жанр: {pred_class}' }
+          st.success(f'индекс: {pred_ind}, класс: {pred_class}')
 
 
-    except Exception as  e:
-        return   HTTPException(status_code=500,detail=str(e))
+      except Exception as  e:
+          raise   HTTPException(status_code=500,detail=str(e))
 
 
 if __name__ == '__main__':
